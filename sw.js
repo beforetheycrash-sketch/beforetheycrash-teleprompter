@@ -1,6 +1,6 @@
 /* Offline cache for Before They Crash Teleprompter.
    Bump CACHE when shipped files change so old copies drop out. */
-const CACHE = 'btc-teleprompter-v1';
+const CACHE = 'btc-teleprompter-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -23,11 +23,26 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function isHtmlRequest(request) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  return request.mode === 'navigate' ||
+    path.endsWith('/') ||
+    path.endsWith('/index.html') ||
+    request.destination === 'document';
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
+
+  // Network-first, especially for the HTML app shell. iOS Home Screen PWAs
+  // cache aggressively, so HTML is fetched with cache: 'no-store'.
+  const html = isHtmlRequest(request);
+  const fetchRequest = html ? new Request(request, { cache: 'no-store' }) : request;
+
   event.respondWith(
-    fetch(request)
+    fetch(fetchRequest)
       .then((response) => {
         if (response && response.ok && response.type === 'basic') {
           const copy = response.clone();

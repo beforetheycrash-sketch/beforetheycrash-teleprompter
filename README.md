@@ -20,6 +20,17 @@ Camera and microphone only work on **https** (or on a computer’s localhost). O
 8. Tap **Stop**. On the next screen tap **Save / Share**, then **Save Video**, to put the take in Photos. **Download** is the backup.
 9. If you denied permission earlier: **Settings → Safari → Camera** and **Microphone** → Allow, then reload.
 
+### If there is no sound, or the phone never asked for the microphone
+
+The record screen shows a **Mic on** meter when the microphone is actually being captured. If you instead see **Mic not available — check Settings > Safari > Microphone**, the take will be silent until the mic is allowed.
+
+If you previously denied the microphone:
+
+1. Open **Settings → Safari → Microphone** (on some iPhones: **Settings → Apps → Safari**) and set it to **Allow**.
+2. If you added the icon to your Home Screen, also check **Settings → BTC Prompter** — the Home Screen app has its own Camera and Microphone switches.
+3. Or delete the Home Screen icon and add it again from Safari, then allow Camera and Microphone when asked.
+4. Reload the page, or close the Home Screen app and open it again, before you record.
+
 ### Add to Home Screen
 
 In Safari, tap Share → **Add to Home Screen**. The icon is “BTC Prompter”. The first visit caches the page, so later takes still open when the car has bad signal.
@@ -108,3 +119,11 @@ NODE_PATH=/tmp/btc-node/node_modules node test/smoke.cjs
 ```
 
 The test uses Chrome’s fake camera. It checks local save, the top band, countdown, scroll, pause, rewind, text mirror, front-camera constraints, that MediaRecorder receives the camera stream (not a canvas with the words on it), MP4-or-WebM output, the file-page https warning, and the service worker. It does not cover a physical iPhone.
+
+To confirm a recording actually contains an audio track (Chrome’s fake microphone):
+
+```bash
+python3 -m http.server 8741 --bind 127.0.0.1
+NODE_PATH=/tmp/btc-node/node_modules node test/record-audio.cjs
+ffprobe -hide_banner /tmp/btc-teleprompter-take.webm
+```

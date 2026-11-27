@@ -368,7 +368,55 @@
       color: var(--muted);
       font-weight: 700;
       font-size: 0.92rem;
+      min-width: 0;
+      flex: 1 1 auto;
     }
+
+    #mic-meter {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+    }
+
+    #mic-meter-label {
+      font-size: 0.75rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #7dffa8;
+    }
+
+    #mic-meter-level {
+      width: 52px;
+      height: 8px;
+      border-radius: 99px;
+      background: #2c3340;
+      overflow: hidden;
+    }
+
+    #mic-meter-fill {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: #7dffa8;
+      border-radius: 99px;
+    }
+
+    #mic-warning {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #3a2a12;
+      color: #ffd78a;
+      font-weight: 700;
+      font-size: 0.88rem;
+      line-height: 1.35;
+    }
+
+    body[data-mode="prompt"] #mic-meter,
+    body[data-mode="prompt"] #mic-warning { display: none !important; }
 
     #record-btn {
       width: 100%;
@@ -710,7 +758,7 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
       <div id="review-card">
         <h2>Take ready</h2>
         <p id="review-meta" class="lede"></p>
-        <video id="playback" playsinline controls></video>
+        <video id="playback" playsinline webkit-playsinline controls></video>
         <p class="hint">This file is the camera only. On iPhone, tap Save / Share, then Save Video.</p>
         <button type="button" id="share-btn" class="btn btn-primary">Save / Share</button>
         <a id="download-link" class="btn" download>Download</a>
@@ -724,7 +772,12 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         <span id="rec-dot" hidden></span>
         <span id="timer">00:00</span>
         <span id="status-label" aria-live="polite">Ready</span>
+        <div id="mic-meter" hidden>
+          <span id="mic-meter-label">Mic on</span>
+          <span id="mic-meter-level" aria-hidden="true"><span id="mic-meter-fill"></span></span>
+        </div>
       </div>
+      <p id="mic-warning" hidden>Mic not available — check Settings > Safari > Microphone</p>
       <button type="button" id="record-btn" data-state="idle">Record</button>
       <div id="transport">
         <button type="button" id="top-btn">Top</button>
@@ -823,6 +876,14 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
       var backBtn = document.getElementById('back-btn');
       var previewTap = document.getElementById('preview-tap');
       var toastEl = document.getElementById('toast');
+      var micMeter = document.getElementById('mic-meter');
+      var micMeterLabel = document.getElementById('mic-meter-label');
+      var micMeterFill = document.getElementById('mic-meter-fill');
+      var micWarning = document.getElementById('mic-warning');
+      var audioContext = null;
+      var analyser = null;
+      var analyserSource = null;
+      var meterRaf = 0;
 
       var mode = 'record';
       var phase = 'idle';
@@ -1248,6 +1309,7 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
       function stopCamera() {
         cameraToken += 1;
         cameraReady = false;
+        stopMicMeter(true);
         if (cameraStream) {
           cameraStream.getTracks().forEach(function (track) { track.stop(); });
           cameraStream = null;
@@ -1267,13 +1329,149 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         };
       }
 
-      function openCamera() {
-        var token = ++cameraToken;
-        var voiced = {
+      function liveAudioTrack(stream) {
+        if (!stream || !stream.getAudioTracks) return null;
+        var tracks = stream.getAudioTracks();
+        for (var i = 0; i < tracks.length; i++) {
+          var track = tracks[i];
+          if (track && track.readyState !== 'ended') {
+            track.enabled = true;
+            return track;
+          }
+        }
+        return null;
+      }
+
+      function preferredAudio() {
+        return {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true
         };
+      }
+
+      function stopMicMeter(closeCtx) {
+        if (meterRaf) {
+          cancelAnimationFrame(meterRaf);
+          meterRaf = 0;
+        }
+        if (analyserSource) {
+          try { analyserSource.disconnect(); } catch (e) { /* ignore */ }
+          analyserSource = null;
+        }
+        analyser = null;
+        if (micMeterFill) micMeterFill.style.width = '0%';
+        if (closeCtx && audioContext) {
+          audioContext.close().catch(function () {});
+          audioContext = null;
+        }
+      }
+
+      function hideMicUi() {
+        stopMicMeter(true);
+        micMeter.hidden = true;
+        micMeter.classList.remove('is-live');
+        micWarning.hidden = true;
+      }
+
+      function showMicWarning() {
+        stopMicMeter(false);
+        micMeter.hidden = true;
+        micMeter.classList.remove('is-live');
+        micWarning.hidden = false;
+        micWarning.textContent = 'Mic not available — check Settings > Safari > Microphone';
+      }
+
+      function startMicMeter(stream) {
+        stopMicMeter(false);
+        var track = liveAudioTrack(stream);
+        if (!track) {
+          showMicWarning();
+          return;
+        }
+        micWarning.hidden = true;
+        micMeter.hidden = false;
+        micMeter.classList.add('is-live');
+        micMeterLabel.textContent = 'Mic on';
+        var Ctor = window.AudioContext || window.webkitAudioContext;
+        if (!Ctor) return;
+        try {
+          if (!audioContext || audioContext.state === 'closed') audioContext = new Ctor();
+        } catch (e) {
+          return;
+        }
+        try {
+          analyserSource = audioContext.createMediaStreamSource(new MediaStream([track]));
+          analyser = audioContext.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.7;
+          analyserSource.connect(analyser);
+        } catch (e) {
+          analyserSource = null;
+          analyser = null;
+          return;
+        }
+        var data = new Uint8Array(analyser.fftSize);
+        var tick = function () {
+          if (!analyser) return;
+          analyser.getByteTimeDomainData(data);
+          var peak = 0;
+          for (var i = 0; i < data.length; i++) {
+            var v = Math.abs(data[i] - 128) / 128;
+            if (v > peak) peak = v;
+          }
+          micMeterFill.style.width = Math.max(6, Math.min(100, Math.round(peak * 220))) + '%';
+          meterRaf = requestAnimationFrame(tick);
+        };
+        var startTick = function () { meterRaf = requestAnimationFrame(tick); };
+        if (audioContext.state === 'suspended') {
+          audioContext.resume().then(startTick).catch(function () {});
+        } else {
+          startTick();
+        }
+      }
+
+      function resumeAudioContext() {
+        if (audioContext && audioContext.state === 'suspended') {
+          audioContext.resume().catch(function () {});
+        }
+      }
+
+      function recordStreamFrom(camera) {
+        var recStream = new MediaStream();
+        if (!camera) return recStream;
+        camera.getVideoTracks().forEach(function (track) { recStream.addTrack(track); });
+        camera.getAudioTracks().forEach(function (track) {
+          if (track.readyState === 'ended') return;
+          track.enabled = true;
+          recStream.addTrack(track);
+        });
+        return recStream;
+      }
+
+      function getMedia(constraints) {
+        return navigator.mediaDevices.getUserMedia(constraints);
+      }
+
+      function addMicrophone(stream) {
+        if (liveAudioTrack(stream)) return Promise.resolve(stream);
+        return getMedia({ audio: preferredAudio() }).catch(function () {
+          return getMedia({ audio: true });
+        }).then(function (audioStream) {
+          var track = liveAudioTrack(audioStream);
+          audioStream.getTracks().forEach(function (item) {
+            if (item === track) stream.addTrack(item);
+            else item.stop();
+          });
+          return stream;
+        }).catch(function () {
+          return stream;
+        });
+      }
+
+      function openCamera() {
+        var token = ++cameraToken;
+        var voiced = preferredAudio();
         var attempts = [
           {
             audio: voiced,
@@ -1288,41 +1486,64 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
           { audio: true, video: { facingMode: { ideal: 'user' } } },
           { audio: true, video: true }
         ];
+        var videoOnly = [
+          {
+            audio: false,
+            video: {
+              facingMode: { ideal: 'user' },
+              width: { ideal: 720 },
+              height: { ideal: 1280 },
+              aspectRatio: { ideal: 9 / 16 },
+              frameRate: { ideal: 30, max: 30 }
+            }
+          },
+          { audio: false, video: { facingMode: { ideal: 'user' } } },
+          { audio: false, video: true }
+        ];
         var lastError = null;
 
-        function next(index) {
+        function next(list, index, allowVideoOnly) {
           if (token !== cameraToken) return Promise.resolve(null);
-          if (index >= attempts.length) {
+          if (index >= list.length) {
+            if (allowVideoOnly) return next(videoOnly, 0, false);
             return Promise.reject(lastError || new Error('Camera failed'));
           }
-          return navigator.mediaDevices.getUserMedia(attempts[index]).then(function (stream) {
+          return getMedia(list[index]).then(function (stream) {
             if (token !== cameraToken) {
               stream.getTracks().forEach(function (track) { track.stop(); });
               return null;
             }
-            return attachPreview(stream).then(function () {
+            return addMicrophone(stream).then(function (fixed) {
               if (token !== cameraToken) {
-                stream.getTracks().forEach(function (track) { track.stop(); });
+                fixed.getTracks().forEach(function (track) { track.stop(); });
                 return null;
               }
-              return stream;
-            }).catch(function (playError) {
-              stream.getTracks().forEach(function (track) { track.stop(); });
-              if (cameraStream === stream) cameraStream = null;
-              lastError = playError;
-              return next(index + 1);
+              return attachPreview(fixed).then(function () {
+                if (token !== cameraToken) {
+                  fixed.getTracks().forEach(function (track) { track.stop(); });
+                  if (cameraStream === fixed) cameraStream = null;
+                  return null;
+                }
+                return fixed;
+              }).catch(function (playError) {
+                fixed.getTracks().forEach(function (track) { track.stop(); });
+                if (cameraStream === fixed) cameraStream = null;
+                lastError = playError;
+                return next(list, index + 1, allowVideoOnly);
+              });
             });
           }).catch(function (error) {
             lastError = error;
             var name = error && error.name;
             if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+              if (allowVideoOnly) return next(videoOnly, 0, false);
               return Promise.reject(error);
             }
-            return next(index + 1);
+            return next(list, index + 1, allowVideoOnly);
           });
         }
 
-        return next(0);
+        return next(attempts, 0, true);
       }
 
       function attachPreview(stream) {
@@ -1330,11 +1551,18 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
           cameraStream.getTracks().forEach(function (track) { track.stop(); });
         }
         cameraStream = stream;
-        preview.srcObject = stream;
+        // Keep audio off the muted preview element. WebKit has recorded
+        // silent files when MediaRecorder shared a stream with a muted <video>.
+        preview.srcObject = new MediaStream(stream.getVideoTracks());
         preview.muted = true;
+        preview.defaultMuted = true;
+        preview.volume = 0;
         preview.playsInline = true;
+        preview.setAttribute('muted', '');
+        preview.setAttribute('playsinline', '');
+        preview.setAttribute('webkit-playsinline', '');
         var videoTrack = stream.getVideoTracks()[0];
-        var audioTrack = stream.getAudioTracks()[0];
+        var audioTrack = liveAudioTrack(stream);
         if (videoTrack) watchTrack(videoTrack, 'The camera stopped. Save this take if it looks complete.');
         if (audioTrack) watchTrack(audioTrack, 'The microphone stopped.');
         if (videoTrack && videoTrack.getSettings) {
@@ -1346,7 +1574,8 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         } else {
           cameraSize = 'Camera ready';
         }
-        if (!audioTrack) toast('No microphone on this camera. The video may be silent.');
+        if (audioTrack) startMicMeter(stream);
+        else showMicWarning();
         applyPreviewMirror();
         previewTap.hidden = true;
         var played = preview.play();
@@ -1361,8 +1590,8 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
 
       function mimeCandidates() {
         var preferred = [
-          'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
           'video/mp4;codecs=avc1,mp4a.40.2',
+          'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
           'video/mp4',
           'video/webm;codecs=vp8,opus',
           'video/webm;codecs=vp9,opus',
@@ -1436,7 +1665,10 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
       }
 
       function startRecording() {
-        recorder = startRecorder(cameraStream);
+        resumeAudioContext();
+        var recStream = recordStreamFrom(cameraStream);
+        if (!liveAudioTrack(recStream)) showMicWarning();
+        recorder = startRecorder(recStream);
         recording = true;
         timerReset();
         timerStart();
@@ -1510,6 +1742,14 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         var filename = 'before-they-crash-' + stamp() + '.' + ext;
         clearPlayback();
         playbackUrl = URL.createObjectURL(blob);
+        playback.muted = false;
+        playback.defaultMuted = false;
+        playback.volume = 1;
+        playback.controls = true;
+        playback.playsInline = true;
+        playback.removeAttribute('muted');
+        playback.setAttribute('playsinline', '');
+        playback.setAttribute('webkit-playsinline', '');
         playback.src = playbackUrl;
         downloadLink.href = playbackUrl;
         downloadLink.download = filename;
@@ -1617,6 +1857,7 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         showStageShell();
         acquireWakeLock();
         if (mode !== 'record') {
+          hideMicUi();
           preview.hidden = true;
           recordBtn.hidden = true;
           mirrorPreviewRow.hidden = true;
@@ -1666,6 +1907,7 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         entering = false;
         cancelCountdown();
         stopLoop();
+        hideMicUi();
         stopCamera();
         releaseWakeLock();
         clearPlayback();
@@ -1684,6 +1926,7 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         mode = 'prompt';
         syncModeUI();
         saveSettings();
+        hideMicUi();
         stopCamera();
         cameraReady = false;
         camError.hidden = true;
@@ -1736,6 +1979,7 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
           toast('Camera is not ready.');
           return;
         }
+        resumeAudioContext();
         offset = 0;
         scrollRunning = false;
         phase = 'idle';
