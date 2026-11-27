@@ -1,0 +1,1917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07080b">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Before They Crash Teleprompter. Read a script beside the lens and record a vertical video. Nothing is uploaded.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BTC Prompter">
+  <meta name="format-detection" content="telephone=no, date=no, email=no, address=no">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob: mediastream:; connect-src 'self' blob:; manifest-src 'self'; worker-src 'self'; child-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Before They Crash Teleprompter</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07080b;
+      --panel: #12151c;
+      --panel-2: #1a1f2a;
+      --text: #f7f8fb;
+      --muted: #a7b0bd;
+      --line: #2c3342;
+      --amber: #ffc14d;
+      --amber-ink: #1a1203;
+      --red: #ff3b30;
+      --vvh: 100dvh;
+      --vvt: 0px;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      min-height: 100dvh;
+      overscroll-behavior: none;
+    }
+
+    body.stage-open {
+      overflow: hidden;
+      position: fixed;
+      width: 100%;
+      height: 100%;
+    }
+
+    button, input, textarea { font: inherit; color: inherit; }
+    button {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.45; cursor: default; }
+    :focus-visible {
+      outline: 3px solid var(--amber);
+      outline-offset: 2px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 5.5vw, 1.7rem);
+      line-height: 1.05;
+      letter-spacing: -0.035em;
+    }
+
+    #screen-script {
+      width: min(100%, 680px);
+      margin: 0 auto;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));
+    }
+
+    .mast {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .mast img {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: #0c0e13;
+    }
+
+    .lede, .hint, .steps, #estimate, #saved-label {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.98rem;
+      line-height: 1.4;
+    }
+
+    .steps {
+      padding-left: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .banner {
+      margin: 0;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #3a2a12;
+      color: #ffd78a;
+      font-weight: 650;
+      line-height: 1.35;
+    }
+
+    #modes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    #modes label {
+      min-height: 56px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 8px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      font-weight: 750;
+      line-height: 1.2;
+    }
+
+    #modes label.is-selected {
+      background: var(--amber);
+      color: var(--amber-ink);
+      border-color: transparent;
+    }
+
+    #modes input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #script-input {
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 240px;
+      resize: vertical;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      padding: 14px 14px 16px;
+      font-size: 1.15rem;
+      line-height: 1.45;
+    }
+
+    .script-tools {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+    }
+
+    #clear-btn {
+      background: transparent;
+      border: 0;
+      color: var(--muted);
+      min-height: 44px;
+      padding: 0 4px;
+      font-weight: 700;
+    }
+
+    #start-bar {
+      position: sticky;
+      bottom: 0;
+      padding-top: 8px;
+      background: linear-gradient(to top, var(--bg) 65%, rgba(7, 8, 11, 0));
+    }
+
+    .btn, #record-btn, #scroll-btn, #top-btn, #rewind-btn, #start-btn, #share-btn, #download-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      text-decoration: none;
+      min-height: 52px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      font-weight: 750;
+      font-size: 1.02rem;
+    }
+
+    .btn-primary, #start-btn {
+      width: 100%;
+      min-height: 58px;
+      background: var(--amber);
+      color: var(--amber-ink);
+      border-color: transparent;
+      font-size: 1.12rem;
+    }
+
+    #screen-stage {
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: var(--vvt);
+      height: var(--vvh);
+      z-index: 2;
+      background: #000;
+      overflow: hidden;
+    }
+
+    #preview {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #000;
+      z-index: 1;
+    }
+
+    #preview.is-mirrored { transform: scaleX(-1); }
+
+    #band {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 4;
+      padding-top: env(safe-area-inset-top);
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    #band-inner {
+      position: relative;
+      height: 100%;
+      overflow: hidden;
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 84%, transparent 100%);
+    }
+
+    #script-scroll { will-change: transform; }
+
+    #script-text {
+      margin: 0;
+      padding-left: 22px;
+      padding-right: 16px;
+      font-weight: 700;
+      line-height: 1.32;
+      letter-spacing: -0.02em;
+      color: #fff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    #guide {
+      position: absolute;
+      left: 4px;
+      width: 0;
+      height: 0;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    #guide::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: -8px;
+      border-top: 8px solid transparent;
+      border-bottom: 8px solid transparent;
+      border-left: 11px solid var(--amber);
+    }
+
+    #band-status {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 8px;
+      margin: 0;
+      z-index: 5;
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--amber);
+      text-shadow: 0 1px 2px #000;
+      pointer-events: none;
+    }
+
+    #dock {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: min(54%, calc(100% - 168px));
+      padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+      background: linear-gradient(to top, rgba(7, 8, 11, 0.97) 72%, rgba(7, 8, 11, 0.9));
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    #status-row, #record-btn, #transport, #back-btn { flex-shrink: 0; }
+
+    #dock-more {
+      overflow-y: auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    #status-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 32px;
+    }
+
+    #timer {
+      font-variant-numeric: tabular-nums;
+      font-size: 1.7rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      min-width: 5.2ch;
+    }
+
+    #timer.is-live { color: #ff5b54; }
+
+    #rec-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.7);
+      animation: pulse 1.2s infinite;
+      flex: none;
+    }
+
+    @keyframes pulse {
+      70% { box-shadow: 0 0 0 8px rgba(255, 59, 48, 0); }
+    }
+
+    #status-label {
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+
+    #record-btn {
+      width: 100%;
+      min-height: 64px;
+      background: var(--red);
+      color: white;
+      border-color: transparent;
+      font-size: 1.2rem;
+    }
+
+    #record-btn::before {
+      content: "";
+      width: 16px;
+      height: 16px;
+      margin-right: 10px;
+      border-radius: 50%;
+      background: #fff;
+    }
+
+    #record-btn[data-state="recording"] {
+      background: #2a1214;
+      color: #ffb0ab;
+      box-shadow: inset 0 0 0 2px var(--red);
+    }
+
+    #record-btn[data-state="recording"]::before {
+      border-radius: 3px;
+      background: var(--red);
+    }
+
+    #transport {
+      display: grid;
+      grid-template-columns: 0.7fr 1.35fr 1fr;
+      gap: 8px;
+    }
+
+    body[data-mode="prompt"] #transport {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    body[data-mode="prompt"] #scroll-btn {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      min-height: 64px;
+      background: var(--amber);
+      color: var(--amber-ink);
+      border-color: transparent;
+      font-size: 1.15rem;
+    }
+
+    body[data-mode="prompt"] #scroll-btn[data-state="running"],
+    body[data-mode="prompt"] #scroll-btn[data-state="paused"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border-color: var(--line);
+    }
+
+    body[data-mode="prompt"] #top-btn,
+    body[data-mode="prompt"] #rewind-btn { grid-row: 2; }
+
+    #wake-note, #orient-note {
+      margin: 0;
+      color: #ffd78a;
+      font-size: 0.86rem;
+      line-height: 1.35;
+      font-weight: 650;
+    }
+
+    #adjust summary {
+      list-style: none;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      font-weight: 800;
+    }
+
+    #adjust summary::-webkit-details-marker { display: none; }
+
+    #adjust summary::after {
+      content: "▾";
+      margin-left: auto;
+      color: var(--muted);
+    }
+
+    #adjust[open] summary::after { content: "▴"; }
+
+    .sliders {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-bottom: 6px;
+    }
+
+    .sliders label {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px 12px;
+      font-weight: 700;
+    }
+
+    .sliders label span { color: var(--amber); font-variant-numeric: tabular-nums; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 36px;
+      background: transparent;
+      margin: 0;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      background: #2c3340;
+      border-radius: 99px;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 30px;
+      height: 30px;
+      margin-top: -12px;
+      border-radius: 50%;
+      background: var(--amber);
+      border: 0;
+    }
+
+    input[type="range"]::-moz-range-track {
+      height: 6px;
+      background: #2c3340;
+      border-radius: 99px;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 30px;
+      height: 30px;
+      border: 0;
+      border-radius: 50%;
+      background: var(--amber);
+    }
+
+    .check {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      min-height: 52px;
+      font-weight: 750;
+    }
+
+    .check small {
+      display: block;
+      color: var(--muted);
+      font-weight: 600;
+      line-height: 1.3;
+    }
+
+    .check input {
+      width: 28px;
+      height: 28px;
+      accent-color: var(--amber);
+      flex: none;
+    }
+
+    #back-btn {
+      background: transparent;
+      border: 0;
+      color: var(--muted);
+      min-height: 44px;
+      font-weight: 750;
+    }
+
+    #countdown, #cam-wait, #cam-error, #review {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+    }
+
+    #countdown, #cam-wait, #preview-tap {
+      display: grid;
+      place-items: center;
+      background: rgba(0, 0, 0, 0.38);
+      text-align: center;
+    }
+
+    #preview-tap {
+      position: absolute;
+      z-index: 7;
+      width: auto;
+      height: auto;
+      inset: auto;
+      left: 50%;
+      top: 58%;
+      transform: translate(-50%, -50%);
+      min-height: 56px;
+      padding: 14px 18px;
+      border: 0;
+      border-radius: 14px;
+      background: var(--amber);
+      color: var(--amber-ink);
+      font-weight: 800;
+      font-size: 1.05rem;
+    }
+
+    #countdown-num {
+      margin: 0;
+      font-size: 42vw;
+      line-height: 0.85;
+      font-weight: 850;
+      text-shadow: 0 10px 40px rgba(0, 0, 0, 0.65);
+    }
+
+    #countdown-hint, #cam-wait p { margin: 8px 0 0; font-weight: 750; font-size: 1.05rem; }
+
+    #cam-error, #review {
+      overflow: auto;
+      background: #07080b;
+      padding: calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    #cam-error h2, #review h2 {
+      margin: 0;
+      font-size: 1.6rem;
+      letter-spacing: -0.03em;
+    }
+
+    #cam-error h2,
+    #cam-error .lede,
+    #cam-error #stack,
+    #review-card {
+      width: min(100%, 520px);
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    #review { align-items: stretch; }
+    #review-card { display: flex; flex-direction: column; gap: 12px; width: min(100%, 520px); margin: 0 auto; }
+
+    #playback {
+      width: 100%;
+      max-height: 52dvh;
+      background: #000;
+      border-radius: 12px;
+    }
+
+    #toast {
+      position: fixed;
+      top: 42%;
+      left: 16px;
+      right: 16px;
+      z-index: 60;
+      margin: 0 auto;
+      max-width: 520px;
+      background: var(--amber);
+      color: var(--amber-ink);
+      padding: 14px 16px;
+      border-radius: 12px;
+      font-weight: 800;
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-8px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    #toast.is-on { opacity: 1; transform: none; }
+
+    #stack { display: flex; flex-direction: column; gap: 8px; }
+  </style>
+</head>
+<body>
+  <main id="screen-script">
+    <header class="mast">
+      <img src="icon-192.png" alt="" width="52" height="52">
+      <h1>Before They Crash Teleprompter</h1>
+    </header>
+    <p class="lede">Paste the script, then read it from the top of the phone so your eyes stay near the lens. The take is only the camera. Nothing is uploaded.</p>
+    <p id="secure-banner" class="banner" hidden>Camera recording needs a secure link (https). Prompter only still works on this page.</p>
+    <div id="modes" role="radiogroup" aria-label="How you want to use this">
+      <label>
+        <input type="radio" name="mode" value="record" checked>
+        Record on this phone
+      </label>
+      <label>
+        <input type="radio" name="mode" value="prompt">
+        Prompter only
+      </label>
+    </div>
+    <p id="mode-hint" class="hint">Front camera and microphone. The saved video is the camera only — the words stay on the screen.</p>
+    <textarea id="script-input" placeholder="Hey — if you're a new nurse on nights, nobody tells you this part.
+
+Look at the lens. Short sentences. One idea at a time.
+
+The words stay up top so your eyes stay near the camera." spellcheck="false" autocapitalize="sentences" autocomplete="off" autocorrect="off"></textarea>
+    <div class="script-tools">
+      <p id="estimate">Paste a script to see how long it runs.</p>
+      <button type="button" id="clear-btn">Clear</button>
+    </div>
+    <div id="start-bar">
+      <button type="button" id="start-btn">Open camera</button>
+      <p id="saved-label" class="hint">No account. The script stays in this browser.</p>
+    </div>
+  </main>
+
+  <section id="screen-stage" hidden>
+    <video id="preview" playsinline autoplay muted disablepictureinpicture></video>
+    <div id="band">
+      <div id="band-inner">
+        <div id="script-scroll">
+          <p id="script-text"></p>
+        </div>
+        <div id="guide" aria-hidden="true"></div>
+      </div>
+      <p id="band-status" aria-live="polite"></p>
+    </div>
+    <div id="countdown" hidden>
+      <div>
+        <p id="countdown-num" aria-live="assertive">3</p>
+        <p id="countdown-hint">Tap to cancel</p>
+      </div>
+    </div>
+    <div id="cam-wait" hidden>
+      <p>Opening the front camera…</p>
+    </div>
+    <button type="button" id="preview-tap" hidden>Tap to show the camera</button>
+    <div id="cam-error" hidden>
+      <h2>Camera didn't start</h2>
+      <p id="cam-error-text" class="lede"></p>
+      <div id="stack">
+        <button type="button" id="error-retry-btn" class="btn btn-primary">Try camera again</button>
+        <button type="button" id="error-prompt-btn" class="btn">Use prompter only</button>
+        <button type="button" id="error-back-btn" class="btn">Back to script</button>
+      </div>
+    </div>
+    <div id="review" hidden>
+      <div id="review-card">
+        <h2>Take ready</h2>
+        <p id="review-meta" class="lede"></p>
+        <video id="playback" playsinline controls></video>
+        <p class="hint">This file is the camera only. On iPhone, tap Save / Share, then Save Video.</p>
+        <button type="button" id="share-btn" class="btn btn-primary">Save / Share</button>
+        <a id="download-link" class="btn" download>Download</a>
+        <button type="button" id="again-btn" class="btn">Record again</button>
+        <button type="button" id="review-back-btn" class="btn">Back to script</button>
+        <p class="hint">Leaving without Save or Download drops this take. It is not stored anywhere else.</p>
+      </div>
+    </div>
+    <div id="dock">
+      <div id="status-row">
+        <span id="rec-dot" hidden></span>
+        <span id="timer">00:00</span>
+        <span id="status-label" aria-live="polite">Ready</span>
+      </div>
+      <button type="button" id="record-btn" data-state="idle">Record</button>
+      <div id="transport">
+        <button type="button" id="top-btn">Top</button>
+        <button type="button" id="rewind-btn">Back 3 lines</button>
+        <button type="button" id="scroll-btn" data-state="idle">Scroll</button>
+      </div>
+      <button type="button" id="back-btn">Script</button>
+      <div id="dock-more">
+      <p id="wake-note" hidden>This browser may still dim the screen. On iPhone, set Settings, Display and Brightness, Auto-Lock to Never while you film.</p>
+      <p id="orient-note" hidden>Turn the phone upright for a vertical take.</p>
+      <details id="adjust">
+        <summary>Adjust</summary>
+        <div class="sliders">
+          <label>Text size <span id="font-out">48</span>
+            <input id="font-size" type="range" min="32" max="84" step="1" value="48">
+          </label>
+          <label>Speed <span id="speed-out">150 wpm</span>
+            <input id="speed" type="range" min="90" max="220" step="5" value="150">
+          </label>
+          <label>Band height <span id="height-out">38%</span>
+            <input id="band-height" type="range" min="24" max="62" step="1" value="38">
+          </label>
+          <label>Band opacity <span id="opacity-out">92%</span>
+            <input id="band-opacity" type="range" min="55" max="100" step="1" value="92">
+          </label>
+          <label class="check" id="mirror-text-row">
+            <input id="mirror-text" type="checkbox">
+            <span>Mirror words <small>Flip the script for a glass reflector in front of the lens.</small></span>
+          </label>
+          <label class="check" id="mirror-preview-row">
+            <input id="mirror-preview" type="checkbox" checked>
+            <span>Mirror preview <small>The preview flips like a mirror. The saved video stays normal, so a shirt reads correctly.</small></span>
+          </label>
+        </div>
+      </details>
+      </div>
+    </div>
+  </section>
+
+  <p id="toast" role="status"></p>
+  <noscript>This teleprompter needs JavaScript. It still runs entirely on your phone — nothing is uploaded.</noscript>
+
+  <script>
+    // The words are an HTML overlay on a muted preview.
+    // MediaRecorder receives the camera MediaStream only, so the script is never in the file.
+    (function () {
+      var STORAGE_KEY = 'btc-teleprompter-v1';
+
+      var scriptInput = document.getElementById('script-input');
+      var estimate = document.getElementById('estimate');
+      var savedLabel = document.getElementById('saved-label');
+      var clearBtn = document.getElementById('clear-btn');
+      var startBtn = document.getElementById('start-btn');
+      var modeHint = document.getElementById('mode-hint');
+      var secureBanner = document.getElementById('secure-banner');
+      var screenScript = document.getElementById('screen-script');
+      var screenStage = document.getElementById('screen-stage');
+      var preview = document.getElementById('preview');
+      var band = document.getElementById('band');
+      var bandInner = document.getElementById('band-inner');
+      var scriptScroll = document.getElementById('script-scroll');
+      var scriptText = document.getElementById('script-text');
+      var bandStatus = document.getElementById('band-status');
+      var countdownEl = document.getElementById('countdown');
+      var countdownNum = document.getElementById('countdown-num');
+      var camWait = document.getElementById('cam-wait');
+      var camError = document.getElementById('cam-error');
+      var camErrorText = document.getElementById('cam-error-text');
+      var review = document.getElementById('review');
+      var reviewMeta = document.getElementById('review-meta');
+      var playback = document.getElementById('playback');
+      var shareBtn = document.getElementById('share-btn');
+      var downloadLink = document.getElementById('download-link');
+      var dock = document.getElementById('dock');
+      var recDot = document.getElementById('rec-dot');
+      var timerEl = document.getElementById('timer');
+      var statusLabel = document.getElementById('status-label');
+      var recordBtn = document.getElementById('record-btn');
+      var topBtn = document.getElementById('top-btn');
+      var rewindBtn = document.getElementById('rewind-btn');
+      var scrollBtn = document.getElementById('scroll-btn');
+      var wakeNote = document.getElementById('wake-note');
+      var orientNote = document.getElementById('orient-note');
+      var adjust = document.getElementById('adjust');
+      var fontSizeInput = document.getElementById('font-size');
+      var speedInput = document.getElementById('speed');
+      var bandHeightInput = document.getElementById('band-height');
+      var opacityInput = document.getElementById('band-opacity');
+      var fontOut = document.getElementById('font-out');
+      var speedOut = document.getElementById('speed-out');
+      var heightOut = document.getElementById('height-out');
+      var opacityOut = document.getElementById('opacity-out');
+      var mirrorTextInput = document.getElementById('mirror-text');
+      var mirrorPreviewInput = document.getElementById('mirror-preview');
+      var mirrorPreviewRow = document.getElementById('mirror-preview-row');
+      var backBtn = document.getElementById('back-btn');
+      var previewTap = document.getElementById('preview-tap');
+      var toastEl = document.getElementById('toast');
+
+      var mode = 'record';
+      var phase = 'idle';
+      var offset = 0;
+      var scrollRunning = false;
+      var cachedPxPerSec = 40;
+      var loopOn = false;
+      var rafId = 0;
+      var lastTs = 0;
+      var cameraStream = null;
+      var cameraToken = 0;
+      var cameraReady = false;
+      var cameraSize = '';
+      var recorder = null;
+      var recGen = 0;
+      var recording = false;
+      var stopping = false;
+      var entering = false;
+      var countdownActive = false;
+      var countdownToken = 0;
+      var countdownReject = null;
+      var timerAccum = 0;
+      var timerOrigin = 0;
+      var timerOn = false;
+      var lastDurationMs = 0;
+      var playbackUrl = '';
+      var currentFile = null;
+      var wantWake = false;
+      var wakeLock = null;
+      var saveTimer = 0;
+      var toastTimer = 0;
+      var clearArmed = false;
+
+      function clamp(value, min, max, fallback) {
+        var number = Number(value);
+        if (!isFinite(number)) return fallback === undefined ? min : fallback;
+        return Math.min(max, Math.max(min, number));
+      }
+
+      function countWords(text) {
+        var trimmed = (text || '').trim();
+        if (!trimmed) return 0;
+        return trimmed.split(/\s+/).filter(Boolean).length;
+      }
+
+      function formatTime(ms) {
+        var total = Math.max(0, Math.floor(ms / 1000));
+        var minutes = Math.floor(total / 60);
+        var seconds = total % 60;
+        return String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
+      }
+
+      function formatBytes(bytes) {
+        if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      }
+
+      function formatSpoken(seconds) {
+        var s = Math.max(0, Math.round(seconds));
+        if (s < 60) return s + ' sec';
+        var minutes = Math.floor(s / 60);
+        var rest = s % 60;
+        if (!rest) return minutes + ' min';
+        return minutes + ' min ' + rest + ' sec';
+      }
+
+      function stamp() {
+        var now = new Date();
+        var p = function (n) { return String(n).padStart(2, '0'); };
+        return now.getFullYear() + p(now.getMonth() + 1) + p(now.getDate()) + '-' + p(now.getHours()) + p(now.getMinutes()) + p(now.getSeconds());
+      }
+
+      function toast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add('is-on');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.classList.remove('is-on'); }, 2600);
+      }
+
+      function selectedMode() {
+        var checked = document.querySelector('input[name="mode"]:checked');
+        return checked && checked.value === 'prompt' ? 'prompt' : 'record';
+      }
+
+      function syncModeUI() {
+        var current = selectedMode();
+        var labels = document.querySelectorAll('#modes label');
+        for (var i = 0; i < labels.length; i++) {
+          var input = labels[i].querySelector('input');
+          labels[i].classList.toggle('is-selected', !!(input && input.checked));
+        }
+        startBtn.textContent = current === 'record' ? 'Open camera' : 'Open prompter';
+        modeHint.textContent = current === 'record'
+          ? 'Front camera and microphone. The saved video is the camera only — the words stay on the screen.'
+          : 'No camera. Set this phone by the lens and record with your usual camera app.';
+      }
+
+      function updateEstimate() {
+        var words = countWords(scriptInput.value);
+        var wpm = Number(speedInput.value) || 150;
+        if (!words) {
+          estimate.textContent = 'Paste a script to see how long it runs.';
+          return;
+        }
+        estimate.textContent = words + ' words · about ' + formatSpoken((words / wpm) * 60) + ' at ' + wpm + '\u00a0wpm';
+      }
+
+      function saveSettings() {
+        var data = {
+          script: scriptInput.value,
+          mode: selectedMode(),
+          fontSize: Number(fontSizeInput.value),
+          wpm: Number(speedInput.value),
+          bandHeight: Number(bandHeightInput.value),
+          opacity: Number(opacityInput.value),
+          mirrorText: mirrorTextInput.checked,
+          mirrorPreview: mirrorPreviewInput.checked
+        };
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+          savedLabel.textContent = 'Saved on this phone';
+        } catch (e) {
+          savedLabel.textContent = 'Could not save on this phone';
+        }
+        updateEstimate();
+      }
+
+      function loadSettings() {
+        var data = {};
+        try {
+          data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {};
+        } catch (e) {
+          data = {};
+        }
+        if (typeof data.script === 'string') scriptInput.value = data.script;
+        var modeValue = data.mode === 'prompt' ? 'prompt' : 'record';
+        var radio = document.querySelector('input[name="mode"][value="' + modeValue + '"]');
+        if (radio) radio.checked = true;
+        fontSizeInput.value = String(clamp(data.fontSize, 32, 84, 48));
+        speedInput.value = String(clamp(data.wpm, 90, 220, 150));
+        bandHeightInput.value = String(clamp(data.bandHeight, 24, 62, 38));
+        opacityInput.value = String(clamp(data.opacity, 55, 100, 92));
+        mirrorTextInput.checked = !!data.mirrorText;
+        mirrorPreviewInput.checked = data.mirrorPreview !== false;
+        syncModeUI();
+        updateEstimate();
+        if (scriptInput.value) savedLabel.textContent = 'Saved on this phone';
+      }
+
+      function fitViewport() {
+        var vv = window.visualViewport;
+        var height = vv ? vv.height : window.innerHeight;
+        var top = vv ? vv.offsetTop : 0;
+        document.documentElement.style.setProperty('--vvh', Math.round(height) + 'px');
+        document.documentElement.style.setProperty('--vvt', Math.round(top) + 'px');
+      }
+
+      function refreshOrientation() {
+        orientNote.hidden = window.innerWidth <= window.innerHeight + 40;
+      }
+
+      function applyTransform() {
+        var y = Math.round(-offset);
+        var flip = mirrorTextInput.checked ? ' scaleX(-1)' : '';
+        scriptScroll.style.transform = 'translateY(' + y + 'px)' + flip;
+      }
+
+      function applyPreviewMirror() {
+        preview.classList.toggle('is-mirrored', !!(mirrorPreviewInput.checked && mode === 'record'));
+      }
+
+      function maxOffset() {
+        return Math.max(0, scriptScroll.scrollHeight - bandInner.clientHeight);
+      }
+
+      function recomputeSpeed() {
+        var wpm = Math.max(60, Number(speedInput.value) || 150);
+        var words = Math.max(1, countWords(scriptText.textContent));
+        var style = getComputedStyle(scriptText);
+        var pad = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+        var contentH = Math.max(1, scriptText.scrollHeight - pad);
+        var seconds = (words / wpm) * 60;
+        cachedPxPerSec = clamp(contentH / Math.max(0.5, seconds), 8, 600);
+      }
+
+      function applyLayout() {
+        fitViewport();
+        var heightPct = Number(bandHeightInput.value) || 38;
+        var opacity = (Number(opacityInput.value) || 92) / 100;
+        var fontSize = Number(fontSizeInput.value) || 48;
+        var dockH = dock.offsetHeight || 220;
+        var stageH = screenStage.clientHeight || window.innerHeight;
+        var want = stageH * (heightPct / 100);
+        var available = Math.max(0, stageH - dockH - 8);
+        band.style.height = Math.round(Math.min(want, available)) + 'px';
+        band.style.background = 'rgba(7, 8, 11, ' + opacity + ')';
+        scriptText.style.fontSize = fontSize + 'px';
+        var innerH = bandInner.clientHeight || Math.round(Math.min(want, available));
+        var guide = Math.round(innerH * 0.28);
+        var lineH = fontSize * 1.32;
+        scriptText.style.paddingTop = guide + 'px';
+        scriptText.style.paddingBottom = Math.max(guide, innerH - guide) + 'px';
+        document.getElementById('guide').style.top = Math.round(guide + lineH / 2 - 8) + 'px';
+        fontOut.textContent = String(fontSize);
+        speedOut.textContent = String(Number(speedInput.value) || 150) + ' wpm';
+        heightOut.textContent = String(heightPct) + '%';
+        opacityOut.textContent = String(Number(opacityInput.value) || 92) + '%';
+        recomputeSpeed();
+        applyTransform();
+        applyPreviewMirror();
+        refreshOrientation();
+      }
+
+      function timerReset() {
+        timerAccum = 0;
+        timerOrigin = 0;
+        timerOn = false;
+        timerEl.textContent = '00:00';
+      }
+
+      function timerStart() {
+        if (timerOn) return;
+        timerOn = true;
+        timerOrigin = performance.now();
+      }
+
+      function timerPause() {
+        if (!timerOn) return;
+        timerAccum += performance.now() - timerOrigin;
+        timerOn = false;
+      }
+
+      function timerRead() {
+        return timerAccum + (timerOn ? performance.now() - timerOrigin : 0);
+      }
+
+      function refreshStatus() {
+        scrollBtn.dataset.state = phase;
+        recordBtn.dataset.state = recording ? 'recording' : 'idle';
+        recDot.hidden = !recording;
+        timerEl.textContent = formatTime(timerRead());
+        timerEl.classList.toggle('is-live', recording);
+        if (mode === 'prompt') {
+          if (phase === 'running') scrollBtn.textContent = 'Pause';
+          else if (phase === 'paused') scrollBtn.textContent = 'Resume';
+          else if (phase === 'ended') scrollBtn.textContent = 'Start again';
+          else scrollBtn.textContent = 'Start';
+        } else if (phase === 'running') scrollBtn.textContent = 'Pause';
+        else if (phase === 'paused') scrollBtn.textContent = 'Resume';
+        else scrollBtn.textContent = 'Scroll';
+        recordBtn.textContent = recording ? 'Stop' : 'Record';
+
+        var label = 'Ready';
+        if (countdownActive) label = 'Look at the lens';
+        else if (recording && phase === 'ended') label = 'Recording · end of script';
+        else if (recording && phase === 'paused') label = 'Recording · scroll paused';
+        else if (recording) label = 'Recording';
+        else if (phase === 'paused') label = 'Paused';
+        else if (phase === 'ended') label = 'End of script';
+        else if (phase === 'running') label = mode === 'prompt' ? 'Reading' : 'Rehearsing';
+        else if (mode === 'prompt') label = 'Prompter only';
+        else if (cameraReady && cameraSize) label = cameraSize;
+        else if (mode === 'record' && !cameraReady) label = 'Opening camera';
+        statusLabel.textContent = label;
+
+        if (phase === 'paused') bandStatus.textContent = 'Paused — tap the words to resume';
+        else if (phase === 'ended') bandStatus.textContent = 'End of script';
+        else bandStatus.textContent = '';
+
+        var locked = countdownActive || stopping;
+        topBtn.disabled = locked;
+        rewindBtn.disabled = locked;
+        scrollBtn.disabled = locked;
+        recordBtn.disabled = locked || (mode === 'record' && !recording && !cameraReady);
+        backBtn.disabled = locked || recording;
+      }
+
+      function startLoop() {
+        if (loopOn) return;
+        loopOn = true;
+        lastTs = 0;
+        var tick = function (ts) {
+          if (!loopOn) return;
+          if (!lastTs) lastTs = ts;
+          var dt = Math.min(0.05, (ts - lastTs) / 1000);
+          lastTs = ts;
+          if (scrollRunning) {
+            offset += cachedPxPerSec * dt;
+            var max = maxOffset();
+            if (offset >= max - 0.5) {
+              offset = max;
+              scrollRunning = false;
+              phase = 'ended';
+              if (!recording) timerPause();
+              refreshStatus();
+            }
+            applyTransform();
+          }
+          timerEl.textContent = formatTime(recording || timerOn || timerAccum ? timerRead() : 0);
+          rafId = requestAnimationFrame(tick);
+        };
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function stopLoop() {
+        loopOn = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+
+      function pauseScroll() {
+        if (phase !== 'running') return;
+        phase = 'paused';
+        scrollRunning = false;
+        if (!recording) timerPause();
+        refreshStatus();
+      }
+
+      function resumeScroll() {
+        if (phase !== 'paused') return;
+        phase = 'running';
+        scrollRunning = true;
+        lastTs = 0;
+        if (!recording && mode === 'prompt') timerStart();
+        applyTransform();
+        refreshStatus();
+      }
+
+      function rewindLines() {
+        if (countdownActive || stopping) return;
+        var line = (Number(fontSizeInput.value) || 48) * 1.32;
+        offset = Math.max(0, offset - line * 3);
+        if (phase === 'ended') phase = 'paused';
+        applyTransform();
+        refreshStatus();
+      }
+
+      function jumpTop() {
+        if (countdownActive || stopping) return;
+        offset = 0;
+        if (phase === 'ended') phase = 'paused';
+        applyTransform();
+        refreshStatus();
+      }
+
+      function runCountdown() {
+        var token = ++countdownToken;
+        countdownActive = true;
+        countdownEl.hidden = false;
+        refreshStatus();
+        return new Promise(function (resolve, reject) {
+          countdownReject = reject;
+          var n = 3;
+          var step = function () {
+            if (token !== countdownToken) {
+              countdownActive = false;
+              countdownEl.hidden = true;
+              reject(new Error('cancel'));
+              return;
+            }
+            if (n <= 0) {
+              countdownActive = false;
+              countdownEl.hidden = true;
+              countdownReject = null;
+              resolve();
+              return;
+            }
+            countdownNum.textContent = String(n);
+            n -= 1;
+            setTimeout(step, 1000);
+          };
+          step();
+        });
+      }
+
+      function cancelCountdown() {
+        if (!countdownActive) return;
+        countdownToken += 1;
+        var reject = countdownReject;
+        countdownActive = false;
+        countdownEl.hidden = true;
+        countdownReject = null;
+        if (reject) reject(new Error('cancel'));
+      }
+
+      function explainMediaError(error) {
+        var name = error && error.name;
+        if (!window.isSecureContext) {
+          return 'Camera recording needs a secure link (https). Opening this file directly will not work. Prompter only still works.';
+        }
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          return 'Camera or microphone is blocked. On iPhone: Settings → Safari → Camera and Microphone → Allow, then reload. On Android: tap the lock icon in Chrome and allow Camera and Microphone.';
+        }
+        if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+          return 'No camera or microphone was found on this device.';
+        }
+        if (name === 'NotReadableError' || name === 'TrackStartError') {
+          return 'The camera is busy in another app. Close that app and try again.';
+        }
+        if (name === 'SecurityError') {
+          return 'The browser blocked the camera. Use https, and allow Camera and Microphone for this site.';
+        }
+        return 'The camera could not start. You can still use Prompter only and record with the Camera app.';
+      }
+
+      function showCamError(message) {
+        camErrorText.textContent = message;
+        camError.hidden = false;
+        camWait.hidden = true;
+      }
+
+      function openedFromFile() {
+        return location.protocol === 'file:';
+      }
+
+      function canAttemptRecord() {
+        // iPhone Safari will not start the camera from a file in the Files app.
+        // Desktop Chrome sometimes will, but the take still has to be hosted on https.
+        if (openedFromFile() || !window.isSecureContext) return false;
+        return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined');
+      }
+
+      function stopCamera() {
+        cameraToken += 1;
+        cameraReady = false;
+        if (cameraStream) {
+          cameraStream.getTracks().forEach(function (track) { track.stop(); });
+          cameraStream = null;
+        }
+        preview.srcObject = null;
+        cameraSize = '';
+        applyPreviewMirror();
+      }
+
+      function watchTrack(track, message) {
+        track.onended = function () {
+          if (!recording || !cameraStream) return;
+          var live = cameraStream.getTracks();
+          if (live.indexOf(track) === -1) return;
+          toast(message);
+          stopRecording();
+        };
+      }
+
+      function openCamera() {
+        var token = ++cameraToken;
+        var voiced = {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        };
+        var attempts = [
+          {
+            audio: voiced,
+            video: {
+              facingMode: { ideal: 'user' },
+              width: { ideal: 720 },
+              height: { ideal: 1280 },
+              aspectRatio: { ideal: 9 / 16 },
+              frameRate: { ideal: 30, max: 30 }
+            }
+          },
+          { audio: true, video: { facingMode: { ideal: 'user' } } },
+          { audio: true, video: true }
+        ];
+        var lastError = null;
+
+        function next(index) {
+          if (token !== cameraToken) return Promise.resolve(null);
+          if (index >= attempts.length) {
+            return Promise.reject(lastError || new Error('Camera failed'));
+          }
+          return navigator.mediaDevices.getUserMedia(attempts[index]).then(function (stream) {
+            if (token !== cameraToken) {
+              stream.getTracks().forEach(function (track) { track.stop(); });
+              return null;
+            }
+            return attachPreview(stream).then(function () {
+              if (token !== cameraToken) {
+                stream.getTracks().forEach(function (track) { track.stop(); });
+                return null;
+              }
+              return stream;
+            }).catch(function (playError) {
+              stream.getTracks().forEach(function (track) { track.stop(); });
+              if (cameraStream === stream) cameraStream = null;
+              lastError = playError;
+              return next(index + 1);
+            });
+          }).catch(function (error) {
+            lastError = error;
+            var name = error && error.name;
+            if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+              return Promise.reject(error);
+            }
+            return next(index + 1);
+          });
+        }
+
+        return next(0);
+      }
+
+      function attachPreview(stream) {
+        if (cameraStream && cameraStream !== stream) {
+          cameraStream.getTracks().forEach(function (track) { track.stop(); });
+        }
+        cameraStream = stream;
+        preview.srcObject = stream;
+        preview.muted = true;
+        preview.playsInline = true;
+        var videoTrack = stream.getVideoTracks()[0];
+        var audioTrack = stream.getAudioTracks()[0];
+        if (videoTrack) watchTrack(videoTrack, 'The camera stopped. Save this take if it looks complete.');
+        if (audioTrack) watchTrack(audioTrack, 'The microphone stopped.');
+        if (videoTrack && videoTrack.getSettings) {
+          var settings = videoTrack.getSettings();
+          var facing = settings.facingMode === 'user' ? 'Front camera' : 'Camera';
+          cameraSize = settings.width && settings.height
+            ? facing + ' ' + settings.width + '×' + settings.height
+            : facing + ' ready';
+        } else {
+          cameraSize = 'Camera ready';
+        }
+        if (!audioTrack) toast('No microphone on this camera. The video may be silent.');
+        applyPreviewMirror();
+        previewTap.hidden = true;
+        var played = preview.play();
+        if (!played || !played.then) return Promise.resolve();
+        return played.then(function () {
+          previewTap.hidden = true;
+        }).catch(function () {
+          // iOS can reject play() once the permission prompt has consumed the tap.
+          previewTap.hidden = false;
+        });
+      }
+
+      function mimeCandidates() {
+        var preferred = [
+          'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+          'video/mp4;codecs=avc1,mp4a.40.2',
+          'video/mp4',
+          'video/webm;codecs=vp8,opus',
+          'video/webm;codecs=vp9,opus',
+          'video/webm'
+        ];
+        var supported = [];
+        if (typeof MediaRecorder === 'undefined') return supported;
+        for (var i = 0; i < preferred.length; i++) {
+          try {
+            if (MediaRecorder.isTypeSupported(preferred[i])) supported.push(preferred[i]);
+          } catch (e) { /* try the next type */ }
+        }
+        supported.push('');
+        return supported;
+      }
+
+      function baseMime(mime) {
+        var raw = String(mime || '').split(';')[0].trim().toLowerCase();
+        return raw === 'video/mp4' ? 'video/mp4' : 'video/webm';
+      }
+
+      function armRecorder(rec, mime) {
+        var generation = ++recGen;
+        var localChunks = [];
+        rec.ondataavailable = function (event) {
+          if (generation !== recGen) return;
+          if (event.data && event.data.size > 0) localChunks.push(event.data);
+        };
+        rec.onerror = function () {
+          if (generation !== recGen) return;
+          toast('Recording hit an error.');
+        };
+        rec.onstop = function () {
+          if (generation !== recGen) return;
+          var type = rec.mimeType || mime || 'video/webm';
+          setTimeout(function () {
+            if (generation !== recGen) return;
+            finishTake(new Blob(localChunks, { type: type }), type);
+          }, 40);
+        };
+      }
+
+      function startRecorder(stream) {
+        var candidates = mimeCandidates();
+        var lastError = null;
+        for (var i = 0; i < candidates.length; i++) {
+          var mime = candidates[i];
+          var rec = null;
+          try {
+            var options = { videoBitsPerSecond: 1800000, audioBitsPerSecond: 96000 };
+            if (mime) options.mimeType = mime;
+            rec = new MediaRecorder(stream, options);
+          } catch (e) {
+            try {
+              rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+            } catch (e2) {
+              lastError = e2;
+              continue;
+            }
+          }
+          armRecorder(rec, mime);
+          try {
+            // No timeslice. iOS builds a playable MP4 only when the file is finalized on stop.
+            rec.start();
+            return rec;
+          } catch (startError) {
+            lastError = startError;
+          }
+        }
+        throw lastError || new Error('MediaRecorder failed');
+      }
+
+      function startRecording() {
+        recorder = startRecorder(cameraStream);
+        recording = true;
+        timerReset();
+        timerStart();
+        phase = 'running';
+        scrollRunning = true;
+        lastTs = 0;
+        refreshStatus();
+      }
+
+      function stopRecording() {
+        if (!recorder || recorder.state !== 'recording') {
+          recording = false;
+          stopping = false;
+          timerPause();
+          refreshStatus();
+          return;
+        }
+        stopping = true;
+        recording = false;
+        timerPause();
+        lastDurationMs = timerRead();
+        scrollRunning = false;
+        if (phase === 'running') phase = 'paused';
+        try {
+          recorder.stop();
+        } catch (e) {
+          stopping = false;
+          toast('Could not stop the recording.');
+        }
+        setTimeout(function () {
+          if (!stopping) return;
+          stopping = false;
+          toast('The recording did not finish. Try again.');
+          refreshStatus();
+        }, 2500);
+        refreshStatus();
+      }
+
+      function clearPlayback() {
+        playback.pause();
+        playback.removeAttribute('src');
+        try { playback.load(); } catch (e) { /* ignore */ }
+        if (playbackUrl) URL.revokeObjectURL(playbackUrl);
+        playbackUrl = '';
+        currentFile = null;
+        downloadLink.removeAttribute('href');
+      }
+
+      function canShareFile(file) {
+        if (!file || !navigator.share || !navigator.canShare) return false;
+        try {
+          return navigator.canShare({ files: [file] });
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function finishTake(blob, mime) {
+        stopping = false;
+        recording = false;
+        recorder = null;
+        scrollRunning = false;
+        if (phase === 'running') phase = 'paused';
+        if (!blob || blob.size < 1) {
+          toast('Nothing was recorded. Try again.');
+          refreshStatus();
+          return;
+        }
+        var type = baseMime(mime);
+        var ext = type === 'video/mp4' ? 'mp4' : 'webm';
+        var filename = 'before-they-crash-' + stamp() + '.' + ext;
+        clearPlayback();
+        playbackUrl = URL.createObjectURL(blob);
+        playback.src = playbackUrl;
+        downloadLink.href = playbackUrl;
+        downloadLink.download = filename;
+        try {
+          currentFile = new File([blob], filename, { type: type, lastModified: Date.now() });
+        } catch (e) {
+          currentFile = null;
+        }
+        var shareOk = canShareFile(currentFile);
+        shareBtn.hidden = !shareOk;
+        downloadLink.classList.toggle('btn-primary', !shareOk);
+        reviewMeta.textContent = formatTime(lastDurationMs || timerRead()) + ' · ' + formatBytes(blob.size) + ' · ' + ext.toUpperCase();
+        reviewMeta.dataset.bytes = String(blob.size);
+        reviewMeta.dataset.mime = type;
+        review.hidden = false;
+        refreshStatus();
+      }
+
+      function onShare() {
+        if (!currentFile) {
+          downloadLink.click();
+          return;
+        }
+        navigator.share({ files: [currentFile], title: 'Before They Crash' }).catch(function (error) {
+          if (error && error.name === 'AbortError') return;
+          downloadLink.click();
+          toast('Share did not finish. Downloading instead.');
+        });
+      }
+
+      function recordAgain() {
+        if (recording || stopping) return;
+        review.hidden = true;
+        clearPlayback();
+        offset = 0;
+        phase = 'idle';
+        scrollRunning = false;
+        timerReset();
+        applyTransform();
+        refreshStatus();
+      }
+
+      function acquireWakeLock() {
+        wantWake = true;
+        if (!('wakeLock' in navigator)) {
+          wakeNote.hidden = false;
+          return;
+        }
+        navigator.wakeLock.request('screen').then(function (sentinel) {
+          if (!wantWake) {
+            sentinel.release().catch(function () {});
+            return;
+          }
+          wakeLock = sentinel;
+          wakeNote.hidden = true;
+          sentinel.addEventListener('release', function () { wakeLock = null; });
+        }).catch(function () {
+          if (wantWake) wakeNote.hidden = false;
+        });
+      }
+
+      function releaseWakeLock() {
+        wantWake = false;
+        wakeNote.hidden = true;
+        if (wakeLock) {
+          wakeLock.release().catch(function () {});
+          wakeLock = null;
+        }
+      }
+
+      function showStageShell() {
+        screenScript.hidden = true;
+        screenStage.hidden = false;
+        document.body.classList.add('stage-open');
+        document.body.dataset.mode = mode;
+        review.hidden = true;
+        camError.hidden = true;
+        fitViewport();
+        applyLayout();
+        startLoop();
+        refreshStatus();
+      }
+
+      function enterStage() {
+        if (entering || !screenStage.hidden) return;
+        var script = scriptInput.value;
+        if (!script.trim()) {
+          toast('Paste a script first.');
+          scriptInput.focus();
+          return;
+        }
+        entering = true;
+        mode = selectedMode();
+        saveSettings();
+        scriptText.textContent = script;
+        offset = 0;
+        phase = 'idle';
+        scrollRunning = false;
+        cameraReady = false;
+        cameraSize = '';
+        timerReset();
+        clearPlayback();
+        var cameraPromise = null;
+        if (mode === 'record' && canAttemptRecord()) cameraPromise = openCamera();
+        showStageShell();
+        acquireWakeLock();
+        if (mode !== 'record') {
+          preview.hidden = true;
+          recordBtn.hidden = true;
+          mirrorPreviewRow.hidden = true;
+          camWait.hidden = true;
+          entering = false;
+          refreshStatus();
+          return;
+        }
+        preview.hidden = false;
+        recordBtn.hidden = false;
+        mirrorPreviewRow.hidden = false;
+        if (!canAttemptRecord()) {
+          camWait.hidden = true;
+          entering = false;
+          if (openedFromFile() || !window.isSecureContext) {
+            showCamError('Camera recording needs a secure link (https). Opening this file directly will not work. Prompter only still works.');
+          } else if (typeof MediaRecorder === 'undefined') {
+            showCamError('This browser cannot record video in the page. iPhone needs iOS 14.3 or newer. Prompter only still works.');
+          } else {
+            showCamError('This browser has no camera API. Use Prompter only and record with the Camera app.');
+          }
+          refreshStatus();
+          return;
+        }
+        camWait.hidden = false;
+        refreshStatus();
+        cameraPromise.then(function (stream) {
+          camWait.hidden = true;
+          entering = false;
+          if (!stream || screenStage.hidden || mode !== 'record') return;
+          cameraReady = true;
+          refreshStatus();
+        }).catch(function (error) {
+          camWait.hidden = true;
+          entering = false;
+          cameraReady = false;
+          if (!screenStage.hidden && mode === 'record') showCamError(explainMediaError(error));
+          refreshStatus();
+        });
+      }
+
+      function leaveStage() {
+        if (recording || stopping) {
+          toast('Stop the recording before going back.');
+          return;
+        }
+        entering = false;
+        cancelCountdown();
+        stopLoop();
+        stopCamera();
+        releaseWakeLock();
+        clearPlayback();
+        review.hidden = true;
+        camError.hidden = true;
+        camWait.hidden = true;
+        screenStage.hidden = true;
+        screenScript.hidden = false;
+        document.body.classList.remove('stage-open');
+        delete document.body.dataset.mode;
+      }
+
+      function usePrompterInstead() {
+        var promptRadio = document.querySelector('input[name="mode"][value="prompt"]');
+        if (promptRadio) promptRadio.checked = true;
+        mode = 'prompt';
+        syncModeUI();
+        saveSettings();
+        stopCamera();
+        cameraReady = false;
+        camError.hidden = true;
+        camWait.hidden = true;
+        preview.hidden = true;
+        recordBtn.hidden = true;
+        mirrorPreviewRow.hidden = true;
+        document.body.dataset.mode = 'prompt';
+        phase = 'idle';
+        scrollRunning = false;
+        applyLayout();
+        refreshStatus();
+      }
+
+      function retryCamera() {
+        if (!canAttemptRecord()) {
+          showCamError(explainMediaError(new Error('unavailable')));
+          return;
+        }
+        camError.hidden = true;
+        mode = 'record';
+        document.body.dataset.mode = 'record';
+        preview.hidden = false;
+        recordBtn.hidden = false;
+        mirrorPreviewRow.hidden = false;
+        camWait.hidden = false;
+        cameraReady = false;
+        refreshStatus();
+        var pending = openCamera();
+        acquireWakeLock();
+        pending.then(function (stream) {
+          camWait.hidden = true;
+          if (!stream || screenStage.hidden) return;
+          cameraReady = true;
+          refreshStatus();
+        }).catch(function (error) {
+          camWait.hidden = true;
+          showCamError(explainMediaError(error));
+          refreshStatus();
+        });
+      }
+
+      function onRecord() {
+        if (countdownActive || stopping) return;
+        if (recording) {
+          stopRecording();
+          return;
+        }
+        if (!cameraStream || !cameraReady) {
+          toast('Camera is not ready.');
+          return;
+        }
+        offset = 0;
+        scrollRunning = false;
+        phase = 'idle';
+        applyTransform();
+        timerReset();
+        refreshStatus();
+        runCountdown().then(function () {
+          if (screenStage.hidden || mode !== 'record' || !cameraStream) return;
+          try {
+            startRecording();
+          } catch (e) {
+            toast('This browser could not start the recording. Use Prompter only.');
+            refreshStatus();
+          }
+        }).catch(function () {
+          phase = 'idle';
+          refreshStatus();
+        });
+      }
+
+      function startPromptTake() {
+        if (countdownActive || stopping) return;
+        offset = 0;
+        scrollRunning = false;
+        phase = 'idle';
+        applyTransform();
+        timerReset();
+        runCountdown().then(function () {
+          if (screenStage.hidden || mode !== 'prompt') return;
+          timerStart();
+          phase = 'running';
+          scrollRunning = true;
+          lastTs = 0;
+          refreshStatus();
+        }).catch(function () {
+          phase = 'idle';
+          refreshStatus();
+        });
+      }
+
+      function onScrollButton() {
+        if (countdownActive || stopping) return;
+        if (phase === 'running') {
+          pauseScroll();
+          return;
+        }
+        if (phase === 'paused') {
+          resumeScroll();
+          return;
+        }
+        if (mode === 'prompt') {
+          startPromptTake();
+          return;
+        }
+        if (phase === 'ended') {
+          offset = 0;
+          applyTransform();
+        }
+        phase = 'running';
+        scrollRunning = true;
+        lastTs = 0;
+        refreshStatus();
+      }
+
+      function onResize() {
+        fitViewport();
+        if (!screenStage.hidden) applyLayout();
+        else refreshOrientation();
+      }
+
+      loadSettings();
+      fitViewport();
+      if (openedFromFile() || !window.isSecureContext) secureBanner.hidden = false;
+
+      scriptInput.addEventListener('input', function () {
+        updateEstimate();
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveSettings, 250);
+      });
+
+      clearBtn.addEventListener('click', function () {
+        if (!scriptInput.value) return;
+        if (!clearArmed) {
+          clearArmed = true;
+          clearBtn.textContent = 'Tap again to clear';
+          setTimeout(function () {
+            clearArmed = false;
+            clearBtn.textContent = 'Clear';
+          }, 2500);
+          return;
+        }
+        scriptInput.value = '';
+        clearArmed = false;
+        clearBtn.textContent = 'Clear';
+        saveSettings();
+      });
+
+      var radios = document.querySelectorAll('input[name="mode"]');
+      for (var r = 0; r < radios.length; r++) {
+        radios[r].addEventListener('change', function () {
+          syncModeUI();
+          saveSettings();
+        });
+      }
+
+      startBtn.addEventListener('click', enterStage);
+      recordBtn.addEventListener('click', onRecord);
+      scrollBtn.addEventListener('click', onScrollButton);
+      rewindBtn.addEventListener('click', rewindLines);
+      topBtn.addEventListener('click', jumpTop);
+      backBtn.addEventListener('click', leaveStage);
+      document.getElementById('review-back-btn').addEventListener('click', leaveStage);
+      document.getElementById('error-back-btn').addEventListener('click', leaveStage);
+      document.getElementById('error-prompt-btn').addEventListener('click', usePrompterInstead);
+      document.getElementById('error-retry-btn').addEventListener('click', retryCamera);
+      document.getElementById('again-btn').addEventListener('click', recordAgain);
+      shareBtn.addEventListener('click', onShare);
+      previewTap.addEventListener('click', function () {
+        var played = preview.play();
+        if (played && played.then) {
+          played.then(function () { previewTap.hidden = true; }).catch(function () {});
+        } else {
+          previewTap.hidden = true;
+        }
+      });
+      countdownEl.addEventListener('click', function () {
+        cancelCountdown();
+        toast('Cancelled');
+      });
+      band.addEventListener('click', function (event) {
+        if (event.target.closest('button, a, input, summary')) return;
+        if (countdownActive || stopping) return;
+        if (phase === 'running') pauseScroll();
+        else if (phase === 'paused') resumeScroll();
+      });
+
+      [fontSizeInput, speedInput, bandHeightInput, opacityInput].forEach(function (input) {
+        input.addEventListener('input', function () {
+          if (!screenStage.hidden) applyLayout();
+          else updateEstimate();
+          saveSettings();
+        });
+      });
+      mirrorTextInput.addEventListener('change', function () {
+        applyTransform();
+        saveSettings();
+      });
+      mirrorPreviewInput.addEventListener('change', function () {
+        applyPreviewMirror();
+        saveSettings();
+      });
+      adjust.addEventListener('toggle', function () {
+        if (!screenStage.hidden) applyLayout();
+      });
+
+      window.addEventListener('resize', onResize);
+      window.addEventListener('orientationchange', onResize);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', onResize);
+        window.visualViewport.addEventListener('scroll', onResize);
+      }
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && wantWake) acquireWakeLock();
+      });
+      window.addEventListener('beforeunload', function (event) {
+        if (!recording) return;
+        event.preventDefault();
+        event.returnValue = '';
+      });
+
+      if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
