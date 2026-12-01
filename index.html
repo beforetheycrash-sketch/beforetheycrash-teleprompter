@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-btc-version="3">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -404,7 +404,7 @@
       border-radius: 99px;
     }
 
-    #mic-warning {
+    #mic-warning, #cam-health-warning {
       margin: 0;
       padding: 10px 12px;
       border-radius: 12px;
@@ -415,8 +415,68 @@
       line-height: 1.35;
     }
 
+    #cam-health-warning[data-state="bad"] {
+      background: #3a1214;
+      color: #ffb0ab;
+    }
+
+    #rec-health {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    #rec-health.is-on { display: flex; }
+
+    #rec-health-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #7dffa8;
+      flex: none;
+    }
+
+    #rec-health[data-state="ok"] { color: #7dffa8; }
+    #rec-health[data-state="warn"] { color: #ffd78a; }
+    #rec-health[data-state="warn"] #rec-health-dot { background: #ffc14d; }
+    #rec-health[data-state="bad"] { color: #ffb0ab; }
+    #rec-health[data-state="bad"] #rec-health-dot { background: #ff3b30; }
+
+    #recover-banner {
+      margin: 0;
+      padding: 14px;
+      border-radius: 16px;
+      background: #3a2a12;
+      color: #ffd78a;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #recover-banner[hidden] { display: none !important; }
+
+    #recover-text {
+      margin: 0;
+      font-weight: 650;
+      line-height: 1.35;
+    }
+
+    #recover-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
     body[data-mode="prompt"] #mic-meter,
-    body[data-mode="prompt"] #mic-warning { display: none !important; }
+    body[data-mode="prompt"] #mic-warning,
+    body[data-mode="prompt"] #cam-health-warning,
+    body[data-mode="prompt"] #rec-health { display: none !important; }
 
     #record-btn {
       width: 100%;
@@ -718,6 +778,13 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
       <p id="estimate">Paste a script to see how long it runs.</p>
       <button type="button" id="clear-btn">Clear</button>
     </div>
+    <div id="recover-banner" hidden>
+      <p id="recover-text">A take was saved on this phone after a recording was interrupted.</p>
+      <div id="recover-actions">
+        <button type="button" id="recover-btn" class="btn btn-primary">Review saved take</button>
+        <button type="button" id="discard-take-btn" class="btn">Discard</button>
+      </div>
+    </div>
     <div id="start-bar">
       <button type="button" id="start-btn">Open camera</button>
       <p id="saved-label" class="hint">No account. The script stays in this browser.</p>
@@ -764,13 +831,14 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         <a id="download-link" class="btn" download>Download</a>
         <button type="button" id="again-btn" class="btn">Record again</button>
         <button type="button" id="review-back-btn" class="btn">Back to script</button>
-        <p class="hint">Leaving without Save or Download drops this take. It is not stored anywhere else.</p>
+        <p class="hint">Use Save / Share to put this take in Photos. A copy stays on this phone until you record again or discard it, so an interrupted take is not always lost.</p>
       </div>
     </div>
     <div id="dock">
       <div id="status-row">
         <span id="rec-dot" hidden></span>
         <span id="timer">00:00</span>
+        <span id="rec-health" hidden data-state="ok"><span id="rec-health-dot"></span><span id="rec-health-label">Video live</span></span>
         <span id="status-label" aria-live="polite">Ready</span>
         <div id="mic-meter" hidden>
           <span id="mic-meter-label">Mic on</span>
@@ -778,6 +846,7 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         </div>
       </div>
       <p id="mic-warning" hidden>Mic not available — check Settings > Safari > Microphone</p>
+      <p id="cam-health-warning" hidden></p>
       <button type="button" id="record-btn" data-state="idle">Record</button>
       <div id="transport">
         <button type="button" id="top-btn">Top</button>
@@ -825,6 +894,11 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
     // MediaRecorder receives the camera MediaStream only, so the script is never in the file.
     (function () {
       var STORAGE_KEY = 'btc-teleprompter-v1';
+      var APP_VERSION = 3;
+      var TAKE_DB_NAME = 'btc-teleprompter-takes';
+      var REC_TIMESLICE_MS = 1000;
+      var VIDEO_BPS = 4000000;
+      var AUDIO_BPS = 128000;
 
       var scriptInput = document.getElementById('script-input');
       var estimate = document.getElementById('estimate');
@@ -880,6 +954,13 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
       var micMeterLabel = document.getElementById('mic-meter-label');
       var micMeterFill = document.getElementById('mic-meter-fill');
       var micWarning = document.getElementById('mic-warning');
+      var recHealth = document.getElementById('rec-health');
+      var recHealthLabel = document.getElementById('rec-health-label');
+      var camHealthWarning = document.getElementById('cam-health-warning');
+      var recoverBanner = document.getElementById('recover-banner');
+      var recoverText = document.getElementById('recover-text');
+      var recoverBtn = document.getElementById('recover-btn');
+      var discardTakeBtn = document.getElementById('discard-take-btn');
       var audioContext = null;
       var analyser = null;
       var analyserSource = null;
@@ -913,6 +994,15 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
       var currentFile = null;
       var wantWake = false;
       var wakeLock = null;
+      var wakeWatchTimer = 0;
+      var healthTimer = 0;
+      var recChunks = [];
+      var recMime = '';
+      var currentTakeId = 0;
+      var takeDb = null;
+      var savedTakeId = 0;
+      var videoUnhealthy = false;
+      var previewGuardOn = false;
       var saveTimer = 0;
       var toastTimer = 0;
       var clearArmed = false;
@@ -1048,7 +1138,7 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
       function applyTransform() {
         var y = Math.round(-offset);
         var flip = mirrorTextInput.checked ? ' scaleX(-1)' : '';
-        scriptScroll.style.transform = 'translateY(' + y + 'px)' + flip;
+        scriptScroll.style.transform = 'translate3d(0,' + y + 'px,0)' + flip;
       }
 
       function applyPreviewMirror() {
@@ -1319,14 +1409,371 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         applyPreviewMirror();
       }
 
-      function watchTrack(track, message) {
-        track.onended = function () {
-          if (!recording || !cameraStream) return;
-          var live = cameraStream.getTracks();
-          if (live.indexOf(track) === -1) return;
-          toast(message);
-          stopRecording();
+
+      function openTakeDb() {
+        if (takeDb) return Promise.resolve(takeDb);
+        if (!window.indexedDB) return Promise.reject(new Error('no-idb'));
+        return new Promise(function (resolve, reject) {
+          var req = indexedDB.open(TAKE_DB_NAME, 1);
+          req.onupgradeneeded = function () {
+            var db = req.result;
+            if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('chunks')) db.createObjectStore('chunks', { keyPath: 'key' });
+          };
+          req.onsuccess = function () {
+            takeDb = req.result;
+            resolve(takeDb);
+          };
+          req.onerror = function () { reject(req.error); };
+        });
+      }
+
+      function startTakeBackup(id, mime) {
+        openTakeDb().then(function (db) {
+          var tx = db.transaction(['meta'], 'readwrite');
+          tx.objectStore('meta').put({
+            id: id,
+            mime: mime || '',
+            status: 'recording',
+            startedAt: Date.now(),
+            updatedAt: Date.now(),
+            chunkCount: 0
+          });
+        }).catch(function () {});
+      }
+
+      function backupChunk(id, index, blob) {
+        openTakeDb().then(function (db) {
+          var tx = db.transaction(['meta', 'chunks'], 'readwrite');
+          tx.objectStore('chunks').put({ key: id + ':' + index, takeId: id, index: index, blob: blob });
+          var metaStore = tx.objectStore('meta');
+          var get = metaStore.get(id);
+          get.onsuccess = function () {
+            var meta = get.result || { id: id, status: 'recording', startedAt: Date.now() };
+            meta.chunkCount = index + 1;
+            meta.updatedAt = Date.now();
+            meta.mime = meta.mime || blob.type || '';
+            metaStore.put(meta);
+          };
+        }).catch(function () {});
+      }
+
+      function markTakeComplete(id, mime, size) {
+        savedTakeId = id;
+        openTakeDb().then(function (db) {
+          var tx = db.transaction(['meta'], 'readwrite');
+          var store = tx.objectStore('meta');
+          var get = store.get(id);
+          get.onsuccess = function () {
+            var meta = get.result || { id: id, startedAt: Date.now() };
+            meta.status = 'complete';
+            meta.mime = mime || meta.mime;
+            meta.size = size;
+            meta.updatedAt = Date.now();
+            store.put(meta);
+          };
+        }).catch(function () {});
+      }
+
+      function deleteTake(id) {
+        if (!id) return Promise.resolve();
+        if (savedTakeId === id) savedTakeId = 0;
+        return openTakeDb().then(function (db) {
+          return new Promise(function (resolve) {
+            var tx = db.transaction(['meta', 'chunks'], 'readwrite');
+            tx.oncomplete = function () { resolve(); };
+            tx.onerror = function () { resolve(); };
+            tx.objectStore('meta').delete(id);
+            var cursorReq = tx.objectStore('chunks').openCursor();
+            cursorReq.onsuccess = function () {
+              var cursor = cursorReq.result;
+              if (!cursor) return;
+              if (cursor.value.takeId === id) cursor.delete();
+              cursor.continue();
+            };
+          });
+        }).catch(function () {});
+      }
+
+      function loadLatestTake() {
+        return openTakeDb().then(function (db) {
+          return new Promise(function (resolve) {
+            var tx = db.transaction(['meta', 'chunks'], 'readonly');
+            var req = tx.objectStore('meta').getAll();
+            req.onerror = function () { resolve(null); };
+            req.onsuccess = function () {
+              var list = (req.result || []).slice().sort(function (a, b) {
+                return (b.updatedAt || b.startedAt || 0) - (a.updatedAt || a.startedAt || 0);
+              });
+              if (!list.length) {
+                resolve(null);
+                return;
+              }
+              var meta = list[0];
+              var chunks = [];
+              var cursorReq = tx.objectStore('chunks').openCursor();
+              cursorReq.onerror = function () { resolve(null); };
+              cursorReq.onsuccess = function () {
+                var cursor = cursorReq.result;
+                if (cursor) {
+                  if (cursor.value.takeId === meta.id) chunks.push(cursor.value);
+                  cursor.continue();
+                  return;
+                }
+                chunks.sort(function (a, b) { return a.index - b.index; });
+                if (!chunks.length) {
+                  resolve(null);
+                  return;
+                }
+                var type = meta.mime || chunks[0].blob.type || 'video/webm';
+                resolve({
+                  meta: meta,
+                  mime: type,
+                  blob: new Blob(chunks.map(function (item) { return item.blob; }), { type: type })
+                });
+              };
+            };
+          });
+        }).catch(function () { return null; });
+      }
+
+      function describeTake(take) {
+        var status = take.meta && take.meta.status === 'complete' ? 'saved' : 'interrupted';
+        var size = take.blob && take.blob.size ? ' · ' + formatBytes(take.blob.size) : '';
+        return 'A ' + status + ' take is still on this phone' + size + '. Review it to Save / Share, or discard it.';
+      }
+
+      function showRecoverBanner(take) {
+        if (!take || !take.blob || take.blob.size < 1) {
+          recoverBanner.hidden = true;
+          return;
+        }
+        recoverText.textContent = describeTake(take);
+        recoverBanner.hidden = false;
+      }
+
+      function refreshRecoverBanner() {
+        loadLatestTake().then(function (take) {
+          if (recording || stopping || !screenStage.hidden) {
+            recoverBanner.hidden = true;
+            return;
+          }
+          showRecoverBanner(take);
+        });
+      }
+
+      function openRecoveredTake() {
+        loadLatestTake().then(function (take) {
+          if (!take || !take.blob || take.blob.size < 1) {
+            recoverBanner.hidden = true;
+            toast('No saved take was found.');
+            return;
+          }
+          lastDurationMs = 0;
+          if (take.meta && take.meta.startedAt && take.meta.updatedAt) {
+            lastDurationMs = Math.max(0, take.meta.updatedAt - take.meta.startedAt);
+          }
+          savedTakeId = take.meta && take.meta.id ? take.meta.id : savedTakeId;
+          showStageShell();
+          recordBtn.hidden = true;
+          preview.hidden = true;
+          camWait.hidden = true;
+          camError.hidden = true;
+          hideMicUi();
+          finishTake(take.blob, take.mime, savedTakeId, true);
+        });
+      }
+
+      function discardSavedTake() {
+        loadLatestTake().then(function (take) {
+          var id = take && take.meta ? take.meta.id : savedTakeId;
+          return deleteTake(id);
+        }).then(function () {
+          recoverBanner.hidden = true;
+          toast('Saved take discarded.');
+        });
+      }
+
+      function setHealth(state, label) {
+        recHealth.dataset.state = state || 'ok';
+        recHealthLabel.textContent = label || 'Video live';
+        if (recording) {
+          recHealth.hidden = false;
+          recHealth.classList.add('is-on');
+        } else {
+          recHealth.hidden = true;
+          recHealth.classList.remove('is-on');
+        }
+      }
+
+      function showCamHealthWarning(message, state) {
+        camHealthWarning.textContent = message;
+        camHealthWarning.dataset.state = state || 'warn';
+        camHealthWarning.hidden = !message;
+      }
+
+      function hideCamHealthWarning() {
+        camHealthWarning.hidden = true;
+        camHealthWarning.textContent = '';
+        camHealthWarning.removeAttribute('data-state');
+      }
+
+      function keepPreviewPlaying() {
+        if (preview.hidden || !preview.srcObject || screenStage.hidden) return;
+        if (!preview.paused) return;
+        var played = preview.play();
+        if (played && played.then) played.catch(function () {});
+      }
+
+      function guardPreview() {
+        if (previewGuardOn) return;
+        previewGuardOn = true;
+        ['pause', 'stalled', 'suspend', 'emptied'].forEach(function (name) {
+          preview.addEventListener(name, function () {
+            if (mode !== 'record' || screenStage.hidden || !cameraStream) return;
+            keepPreviewPlaying();
+          });
+        });
+      }
+
+      function videoTrackLive(stream) {
+        var streamRef = stream || cameraStream;
+        if (!streamRef || !streamRef.getVideoTracks) return null;
+        var tracks = streamRef.getVideoTracks();
+        for (var i = 0; i < tracks.length; i++) {
+          if (tracks[i] && tracks[i].readyState !== 'ended') return tracks[i];
+        }
+        return null;
+      }
+
+      function refreshHealth() {
+        if (!recording) {
+          setHealth('ok', 'Video live');
+          return;
+        }
+        var video = videoTrackLive();
+        var audio = liveAudioTrack(cameraStream);
+        var recState = recorder ? recorder.state : '';
+        if (recState === 'inactive' && stopping) {
+          setHealth('warn', 'Saving…');
+          return;
+        }
+        if (!video || video.readyState === 'ended') {
+          videoUnhealthy = true;
+          setHealth('bad', 'Camera stopped');
+          return;
+        }
+        if (video.muted || preview.paused) {
+          videoUnhealthy = true;
+          setHealth('warn', 'Video paused');
+          keepPreviewPlaying();
+          return;
+        }
+        if (!audio) {
+          setHealth('warn', 'Mic issue');
+          return;
+        }
+        videoUnhealthy = false;
+        setHealth('ok', 'Video + mic live');
+      }
+
+      function startHealthWatch() {
+        stopHealthWatch();
+        refreshHealth();
+        healthTimer = setInterval(refreshHealth, 500);
+      }
+
+      function stopHealthWatch() {
+        if (healthTimer) {
+          clearInterval(healthTimer);
+          healthTimer = 0;
+        }
+      }
+
+      function startWakeWatch() {
+        stopWakeWatch();
+        wakeWatchTimer = setInterval(function () {
+          if (wantWake && !wakeLock) acquireWakeLock();
+        }, 15000);
+      }
+
+      function stopWakeWatch() {
+        if (wakeWatchTimer) {
+          clearInterval(wakeWatchTimer);
+          wakeWatchTimer = 0;
+        }
+      }
+
+      function flushRecorderData() {
+        if (!recorder || recorder.state !== 'recording') return;
+        try { recorder.requestData(); } catch (e) { /* ignore */ }
+      }
+
+      function onVisibilityOrFocus() {
+        if (document.visibilityState === 'hidden') {
+          flushRecorderData();
+          return;
+        }
+        if (wantWake) acquireWakeLock();
+        keepPreviewPlaying();
+        resumeAudioContext();
+      }
+
+
+      function watchTrack(track, kind) {
+        if (!track) return;
+        track.onended = function () { onTrackProblem(track, kind, 'ended'); };
+        track.onmute = function () { onTrackProblem(track, kind, 'mute'); };
+        track.onunmute = function () {
+          if (!cameraStream || cameraStream.getTracks().indexOf(track) === -1) return;
+          if (kind === 'video') {
+            videoUnhealthy = false;
+            hideCamHealthWarning();
+            keepPreviewPlaying();
+          }
+          refreshHealth();
         };
+      }
+
+      function onTrackProblem(track, kind, reason) {
+        if (!cameraStream) return;
+        if (cameraStream.getTracks().indexOf(track) === -1) return;
+        if (kind === 'video') {
+          videoUnhealthy = true;
+          keepPreviewPlaying();
+          if (wantWake) acquireWakeLock();
+          if (reason === 'ended') {
+            showCamHealthWarning('The camera stopped. Saving this take if a recording is in progress.', 'bad');
+            setHealth('bad', 'Camera stopped');
+            if (recording) {
+              toast('The camera stopped. Saving this take.');
+              stopRecording();
+            } else if (mode === 'record' && !screenStage.hidden && !stopping) {
+              showCamHealthWarning('The camera stopped. Trying to turn it back on…', 'bad');
+              openCamera().then(function (stream) {
+                if (stream && !screenStage.hidden && mode === 'record') {
+                  cameraReady = true;
+                  hideCamHealthWarning();
+                  refreshStatus();
+                }
+              }).catch(function () {
+                showCamHealthWarning('The camera stopped. Try opening it again.', 'bad');
+              });
+            }
+          } else {
+            showCamHealthWarning('Video paused. Keep the phone unlocked and this screen open.');
+            setHealth('warn', 'Video paused');
+          }
+          return;
+        }
+        if (reason === 'ended' && recording) {
+          toast('The microphone stopped. Saving this take.');
+          showMicWarning();
+          stopRecording();
+        } else if (reason === 'ended' || (track && track.muted)) {
+          showMicWarning();
+        }
+        refreshHealth();
       }
 
       function liveAudioTrack(stream) {
@@ -1563,8 +2010,11 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         preview.setAttribute('webkit-playsinline', '');
         var videoTrack = stream.getVideoTracks()[0];
         var audioTrack = liveAudioTrack(stream);
-        if (videoTrack) watchTrack(videoTrack, 'The camera stopped. Save this take if it looks complete.');
-        if (audioTrack) watchTrack(audioTrack, 'The microphone stopped.');
+        if (videoTrack) watchTrack(videoTrack, 'video');
+        if (audioTrack) watchTrack(audioTrack, 'audio');
+        videoUnhealthy = false;
+        hideCamHealthWarning();
+        guardPreview();
         if (videoTrack && videoTrack.getSettings) {
           var settings = videoTrack.getSettings();
           var facing = settings.facingMode === 'user' ? 'Front camera' : 'Camera';
@@ -1615,21 +2065,42 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
 
       function armRecorder(rec, mime) {
         var generation = ++recGen;
-        var localChunks = [];
+        recChunks = [];
+        recMime = mime || '';
+        currentTakeId = Date.now();
+        startTakeBackup(currentTakeId, mime);
         rec.ondataavailable = function (event) {
           if (generation !== recGen) return;
-          if (event.data && event.data.size > 0) localChunks.push(event.data);
+          if (event.data && event.data.size > 0) {
+            recChunks.push(event.data);
+            backupChunk(currentTakeId, recChunks.length - 1, event.data);
+          }
         };
-        rec.onerror = function () {
+        rec.onerror = function (event) {
           if (generation !== recGen) return;
-          toast('Recording hit an error.');
+          var err = event && (event.error || event);
+          var name = err && err.name ? String(err.name) : 'error';
+          setHealth('bad', 'Recorder error');
+          toast('Recording hit an error (' + name + '). Saving what we have.');
+          if (rec.state === 'recording' || rec.state === 'paused') {
+            try { rec.stop(); } catch (e) { /* finish path still runs on stop */ }
+          }
         };
         rec.onstop = function () {
           if (generation !== recGen) return;
-          var type = rec.mimeType || mime || 'video/webm';
+          var type = rec.mimeType || mime || recMime || 'video/webm';
           setTimeout(function () {
             if (generation !== recGen) return;
-            finishTake(new Blob(localChunks, { type: type }), type);
+            var blob = new Blob(recChunks, { type: type });
+            if (blob.size < 1) {
+              loadLatestTake().then(function (take) {
+                if (generation !== recGen) return;
+                if (take && take.blob && take.blob.size > 0) finishTake(take.blob, take.mime || type, take.meta && take.meta.id, true);
+                else finishTake(blob, type, currentTakeId);
+              });
+              return;
+            }
+            finishTake(blob, type, currentTakeId);
           }, 40);
         };
       }
@@ -1641,7 +2112,7 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
           var mime = candidates[i];
           var rec = null;
           try {
-            var options = { videoBitsPerSecond: 1800000, audioBitsPerSecond: 96000 };
+            var options = { videoBitsPerSecond: VIDEO_BPS, audioBitsPerSecond: AUDIO_BPS };
             if (mime) options.mimeType = mime;
             rec = new MediaRecorder(stream, options);
           } catch (e) {
@@ -1654,11 +2125,18 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
           }
           armRecorder(rec, mime);
           try {
-            // No timeslice. iOS builds a playable MP4 only when the file is finalized on stop.
-            rec.start();
+            // 1000 ms timeslice works around WebKit bug 315091: iOS/Safari 26+
+            // MP4 recordings started with start() and no timeslice freeze the
+            // video after about 15–20 seconds while audio keeps going.
+            rec.start(REC_TIMESLICE_MS);
             return rec;
           } catch (startError) {
-            lastError = startError;
+            try {
+              rec.start();
+              return rec;
+            } catch (startError2) {
+              lastError = startError2;
+            }
           }
         }
         throw lastError || new Error('MediaRecorder failed');
@@ -1668,14 +2146,22 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         resumeAudioContext();
         var recStream = recordStreamFrom(cameraStream);
         if (!liveAudioTrack(recStream)) showMicWarning();
+        recoverBanner.hidden = true;
+        hideCamHealthWarning();
+        videoUnhealthy = false;
+        var previousTake = savedTakeId;
         recorder = startRecorder(recStream);
+        if (previousTake) deleteTake(previousTake);
         recording = true;
         timerReset();
         timerStart();
         phase = 'running';
         scrollRunning = true;
         lastTs = 0;
+        startHealthWatch();
+        acquireWakeLock();
         refreshStatus();
+        refreshHealth();
       }
 
       function stopRecording() {
@@ -1683,6 +2169,7 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
           recording = false;
           stopping = false;
           timerPause();
+          stopHealthWatch();
           refreshStatus();
           return;
         }
@@ -1692,18 +2179,21 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         lastDurationMs = timerRead();
         scrollRunning = false;
         if (phase === 'running') phase = 'paused';
+        flushRecorderData();
         try {
           recorder.stop();
         } catch (e) {
           stopping = false;
+          stopHealthWatch();
           toast('Could not stop the recording.');
         }
         setTimeout(function () {
           if (!stopping) return;
           stopping = false;
+          stopHealthWatch();
           toast('The recording did not finish. Try again.');
           refreshStatus();
-        }, 2500);
+        }, 10000);
         refreshStatus();
       }
 
@@ -1726,10 +2216,12 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         }
       }
 
-      function finishTake(blob, mime) {
+      function finishTake(blob, mime, takeId, fromBackup) {
         stopping = false;
         recording = false;
         recorder = null;
+        stopHealthWatch();
+        setHealth('ok', 'Video live');
         scrollRunning = false;
         if (phase === 'running') phase = 'paused';
         if (!blob || blob.size < 1) {
@@ -1737,6 +2229,8 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
           refreshStatus();
           return;
         }
+        if (takeId) markTakeComplete(takeId, mime, blob.size);
+        else if (!fromBackup && currentTakeId) markTakeComplete(currentTakeId, mime, blob.size);
         var type = baseMime(mime);
         var ext = type === 'video/mp4' ? 'mp4' : 'webm';
         var filename = 'before-they-crash-' + stamp() + '.' + ext;
@@ -1789,6 +2283,30 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         scrollRunning = false;
         timerReset();
         applyTransform();
+        hideCamHealthWarning();
+        if (mode === 'record') {
+          preview.hidden = false;
+          recordBtn.hidden = false;
+          mirrorPreviewRow.hidden = false;
+          acquireWakeLock();
+          startWakeWatch();
+          if (!cameraStream || !cameraReady) {
+            camWait.hidden = false;
+            cameraReady = false;
+            refreshStatus();
+            openCamera().then(function (stream) {
+              camWait.hidden = true;
+              if (!stream || screenStage.hidden || mode !== 'record') return;
+              cameraReady = true;
+              refreshStatus();
+            }).catch(function (error) {
+              camWait.hidden = true;
+              showCamError(explainMediaError(error));
+              refreshStatus();
+            });
+            return;
+          }
+        }
         refreshStatus();
       }
 
@@ -1805,7 +2323,15 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
           }
           wakeLock = sentinel;
           wakeNote.hidden = true;
-          sentinel.addEventListener('release', function () { wakeLock = null; });
+          sentinel.addEventListener('release', function () {
+            if (wakeLock === sentinel) wakeLock = null;
+            if (wantWake) {
+              wakeNote.hidden = false;
+              setTimeout(function () {
+                if (wantWake && !wakeLock) acquireWakeLock();
+              }, 300);
+            }
+          });
         }).catch(function () {
           if (wantWake) wakeNote.hidden = false;
         });
@@ -1813,6 +2339,7 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
 
       function releaseWakeLock() {
         wantWake = false;
+        stopWakeWatch();
         wakeNote.hidden = true;
         if (wakeLock) {
           wakeLock.release().catch(function () {});
@@ -1856,6 +2383,8 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         if (mode === 'record' && canAttemptRecord()) cameraPromise = openCamera();
         showStageShell();
         acquireWakeLock();
+        startWakeWatch();
+        guardPreview();
         if (mode !== 'record') {
           hideMicUi();
           preview.hidden = true;
@@ -1908,9 +2437,12 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         cancelCountdown();
         stopLoop();
         hideMicUi();
+        hideCamHealthWarning();
+        stopHealthWatch();
         stopCamera();
         releaseWakeLock();
         clearPlayback();
+        refreshRecoverBanner();
         review.hidden = true;
         camError.hidden = true;
         camWait.hidden = true;
@@ -2141,14 +2673,20 @@ The words stay up top so your eyes stay near the camera." spellcheck="false" aut
         window.visualViewport.addEventListener('resize', onResize);
         window.visualViewport.addEventListener('scroll', onResize);
       }
-      document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible' && wantWake) acquireWakeLock();
-      });
+      document.addEventListener('visibilitychange', onVisibilityOrFocus);
+      window.addEventListener('pageshow', onVisibilityOrFocus);
+      window.addEventListener('focus', onVisibilityOrFocus);
+      window.addEventListener('pagehide', flushRecorderData);
       window.addEventListener('beforeunload', function (event) {
+        flushRecorderData();
         if (!recording) return;
         event.preventDefault();
         event.returnValue = '';
       });
+      recoverBtn.addEventListener('click', openRecoveredTake);
+      discardTakeBtn.addEventListener('click', discardSavedTake);
+      refreshRecoverBanner();
+      window.BTC_PROMPTER_VERSION = APP_VERSION;
 
       if ('serviceWorker' in navigator && location.protocol !== 'file:') {
         window.addEventListener('load', function () {

@@ -1,6 +1,6 @@
 /* Offline cache for Before They Crash Teleprompter.
    Bump CACHE when shipped files change so old copies drop out. */
-const CACHE = 'btc-teleprompter-v2';
+const CACHE = 'btc-teleprompter-v3';
 const ASSETS = [
   './',
   './index.html',

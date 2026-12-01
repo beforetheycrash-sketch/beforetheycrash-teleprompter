@@ -61,7 +61,7 @@ The preview is mirrored like a mirror, so framing feels natural. The saved video
 
 The page requests a front camera (`facingMode: user`) at about **720×1280 (9:16)** and 30 fps, plus the microphone with echo cancellation and noise suppression. The status line shows the size the phone actually gave. Some phones answer with 3:4 or another portrait size. The preview is cropped to fill the screen; that crop is display-only and is not burned into the file.
 
-Target size is about 1.8 Mbps video and 96 kbps audio, so a 5-minute take is on the order of 60–90 MB **if** the browser honors the hint. Browsers may ignore it.
+Target size is about 4 Mbps video and 128 kbps audio, so a 5-minute take is on the order of 150–180 MB **if** the browser honors the hint. A 15-minute take can reach around 450 MB. Browsers may ignore the hint. Very large files can fail the iPhone share sheet; use Download, or record a shorter take.
 
 ## Browser limits
 
@@ -69,9 +69,10 @@ These are limits of the phone browsers, not of the script.
 
 - **Secure context.** `getUserMedia` requires https, or localhost on a computer. A `file://` page can scroll a script and cannot record.
 - **iOS recording format.** Safari (and every other iOS browser, because they use WebKit) records **MP4** (H.264 + AAC) when `video/mp4` is supported. That needs **iOS 14.3 or newer**. Android Chrome usually records **WebM**. The review screen shows which one you got. The page asks for MP4 first and falls back to WebM.
-- **One file when you press Stop.** The recorder is not sliced on a timer. Slicing an iOS MP4 often produces a file Photos cannot play. The downside: if the tab is killed mid-take, there is no partial file to save. Press Stop before you leave.
-- **Interruptions.** A phone call, locking the phone, switching apps, or Low Power Mode can stop the camera. The page will try to finish whatever it already has.
-- **Wake lock.** Missing on iOS before 16.4. The yellow note on the record screen means you should turn Auto-Lock off yourself.
+- **Timeslice on iPhone.** The recorder writes a chunk about once a second. On iOS 26 and later, starting an MP4 recording with no timeslice freezes the video after about 15–20 seconds while audio keeps going (WebKit bug 315091). The chunks are combined into one file when you press Stop, and that file is what you Save / Share. Individual mid-take chunks are only a backup.
+- **Interrupted takes.** Chunks are also saved on the phone in this browser. If the tab is killed mid-take, the next visit can offer a Review saved take button so the recording is not always lost. Press Stop when you can, and still use Save / Share to put the file in Photos.
+- **Interruptions.** A phone call, locking the phone, switching apps, or Low Power Mode can stop the camera. The page shows a warning if the video track pauses or ends, and it will try to finish and save whatever it already has.
+- **Wake lock.** Missing on iOS before 16.4. The page asks again if the lock is released or the screen comes back. The yellow note on the record screen means you should still turn Auto-Lock off yourself.
 - **Share sheet.** iPhone “Save Video” comes from the system share sheet, and it needs a tap (the Save / Share button). Very large files can fail to share; use Download, or record a shorter take. The download attribute is unreliable on iOS, which is why Share is first.
 - **Home-screen camera.** If it fails, record from the Safari tab.
 - **Offline.** The service worker caches the app after the first https visit. It does not run from a file, and it does not upload anything.
@@ -124,6 +125,15 @@ To confirm a recording actually contains an audio track (Chrome’s fake microph
 
 ```bash
 python3 -m http.server 8741 --bind 127.0.0.1
-NODE_PATH=/tmp/btc-node/node_modules node test/record-audio.cjs
+NODE_PATH=/tmp/btc-puppeteer/node_modules node test/record-audio.cjs
 ffprobe -hide_banner /tmp/btc-teleprompter-take.webm
 ```
+
+To run a longer fake-camera recording (past the 20-second iOS freeze point), confirm the 1-second timeslice, health UI, chunk backup, and that video and audio durations stay together:
+
+```bash
+python3 -m http.server 8741 --bind 127.0.0.1
+NODE_PATH=/tmp/btc-puppeteer/node_modules RECORD_MS=25000 node test/long-record.cjs
+```
+
+These tests use Chrome’s fake camera and microphone. They cannot reproduce the iPhone Safari MP4 freeze, and they are not a substitute for a take on a real iPhone.
